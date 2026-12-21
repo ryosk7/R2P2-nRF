@@ -59,3 +59,13 @@ Should Read Random Bytes
     # 8 bytes from the RNG, and Random.rand gives an Integer.
     Write Line To Uart    Random.urandom(8).size*1000+Random.rand(10).class.to_s.size
     Wait For Line On Uart    => 8007
+
+Should Apply TZ To Time
+    Boot To Shell
+    Write Line To Uart    irb
+    Wait For Prompt On Uart    ${IRB_PROMPT}
+    # JST-9 is nine hours east of UTC, so the epoch reads 09:00 local.
+    Write Line To Uart    ENV["TZ"]="JST-9"
+    Wait For Prompt On Uart    ${IRB_PROMPT}
+    Write Line To Uart    Time.at(0).hour
+    Wait For Line On Uart    => 9
