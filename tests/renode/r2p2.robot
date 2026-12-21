@@ -49,3 +49,13 @@ Should Evaluate Ruby In Irb
     # The answer appears nowhere in what is typed, so the echo cannot pass for it.
     Write Line To Uart    6*7+1000
     Wait For Line On Uart    => 1042
+
+Should Read Random Bytes
+    Boot To Shell
+    Write Line To Uart    irb
+    Wait For Prompt On Uart    ${IRB_PROMPT}
+    Write Line To Uart    require 'random'
+    Wait For Prompt On Uart    ${IRB_PROMPT}
+    # 8 bytes from the RNG, and Random.rand gives an Integer.
+    Write Line To Uart    Random.urandom(8).size*1000+Random.rand(10).class.to_s.size
+    Wait For Line On Uart    => 8007
