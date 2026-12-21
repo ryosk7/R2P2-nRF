@@ -1,0 +1,30 @@
+# R2P2-nRF on Renode's nRF52840.
+#
+# Needs a CONSOLE=uart build: Renode has no usable USBD, and that build
+# puts the console on UARTE1 instead. Set $elf before including, e.g.
+#
+#   renode -e '$elf=@build/ssci_isp1807_dev_board-uart/<name>.out; include @tests/renode/r2p2.resc'
+#
+# then `showAnalyzer sysbus.uart1` and `start`.
+#
+# No MBR, SoftDevice or bootloader is loaded. The image's vector table
+# sits at 0x26000, after the regions they occupy on the board, so the
+# CPU is pointed there directly. A software reset therefore lands on
+# empty flash; the `reset` macro reloads the image so Machine.reboot and
+# a watchdog reset come back up.
+
+:name: R2P2-nRF
+:description: R2P2-nRF (CONSOLE=uart) on nRF52840
+
+$name?="r2p2"
+
+using sysbus
+mach create $name
+machine LoadPlatformDescription @platforms/cpus/nrf52840.repl
+
+macro reset
+"""
+    sysbus LoadELF $elf
+    cpu VectorTableOffset 0x26000
+"""
+runMacro $reset

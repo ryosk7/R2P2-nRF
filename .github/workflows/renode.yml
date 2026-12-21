@@ -1,0 +1,117 @@
+name: Renode
+
+# Builds the firmware, then boots a CONSOLE=uart build in Renode's
+# nRF52840 and drives the shell and irb over its UART (tests/renode/).
+#
+# Every download is pinned: actions by commit, tools by version and
+# SHA-256. The Nordic SDK is fetched from Nordic on each run and is never
+# cached or uploaded -- its licence does not allow passing it on.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renode-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ARM_GNU_VERSION: 14.3.rel1
+  ARM_GNU_SHA256: 8f6903f8ceb084d9227b9ef991490413014d991874a1e34074443c2a72b14dbd
+  NRF5_SDK_URL: https://nsscprodmedia.blob.core.windows.net/prod/software-and-other-downloads/sdks/nrf5/binaries/nrf5_sdk_17.1.0_ddde560.zip
+  NRF5_SDK_SHA256: 5bfe38e744c39fd7f30e10077ba12df306ef91f368894795d6a3e7a62dc68061
+  RENODE_VERSION: 1.17.1
+  RENODE_SHA256: ac94177678f0ad8f76f0a95bb1b8ad666b448d9a71545b1a06c80b3a847f8d9c
+
+jobs:
+  renode:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # .gitmodules names picoruby-nRF by its SSH URL, which a runner
+      # without a key cannot fetch.
+      - name: Fetch submodules
+        run: |
+          git -c url."https://github.com/".insteadOf=git@github.com: \
+            submodule update --init --recursive --jobs 8
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: 4.0.10
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Cache Arm GNU Toolchain
+        id: arm-gnu-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/arm-gnu
+          key: arm-gnu-${{ env.ARM_GNU_VERSION }}-${{ env.ARM_GNU_SHA256 }}
+
+      - name: Install Arm GNU Toolchain
+        if: steps.arm-gnu-cache.outputs.cache-hit != 'true'
+        run: |
+          name="arm-gnu-toolchain-${ARM_GNU_VERSION}-x86_64-arm-none-eabi"
+          curl -fsSL -o "$RUNNER_TEMP/$name.tar.xz" \
+            "https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_GNU_VERSION}/binrel/$name.tar.xz"
+          echo "${ARM_GNU_SHA256}  $RUNNER_TEMP/$name.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/arm-gnu"
+          tar -xJf "$RUNNER_TEMP/$name.tar.xz" -C "$RUNNER_TEMP/arm-gnu" --strip-components=1
+          rm "$RUNNER_TEMP/$name.tar.xz"
+
+      - name: Add Arm GNU Toolchain to PATH
+        run: |
+          echo "$RUNNER_TEMP/arm-gnu/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch Nordic nRF5 SDK
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/nrf5_sdk.zip" "$NRF5_SDK_URL"
+          echo "${NRF5_SDK_SHA256}  $RUNNER_TEMP/nrf5_sdk.zip" | sha256sum -c -
+          mkdir -p components/picoruby-nRF/nrf52/sdk
+          unzip -q "$RUNNER_TEMP/nrf5_sdk.zip" -d components/picoruby-nRF/nrf52/sdk
+          rm "$RUNNER_TEMP/nrf5_sdk.zip"
+
+      - name: Build (USB console)
+        run: |
+          arm-none-eabi-gcc --version | head -1
+          make build -j"$(nproc)"
+
+      - name: Build (UART console, for Renode)
+        run: make build CONSOLE=uart -j"$(nproc)"
+
+      - name: Install Renode
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/renode.tar.gz" \
+            "https://github.com/renode/renode/releases/download/v${RENODE_VERSION}/renode-${RENODE_VERSION}.linux-portable.tar.gz"
+          echo "${RENODE_SHA256}  $RUNNER_TEMP/renode.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/renode"
+          tar -xzf "$RUNNER_TEMP/renode.tar.gz" -C "$RUNNER_TEMP/renode" --strip-components=1
+          rm "$RUNNER_TEMP/renode.tar.gz"
+          python -m pip install --require-hashes -r tests/renode/requirements.txt
+
+      - name: Test in Renode
+        run: |
+          elf=$(ls build/*-uart/*.out)
+          mkdir -p renode-results
+          cd renode-results
+          "$RUNNER_TEMP/renode/renode-test" "$GITHUB_WORKSPACE/tests/renode/r2p2.robot" \
+            --variable "ELF:$GITHUB_WORKSPACE/$elf"
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renode-results
+          path: renode-results/
+          retention-days: 14
