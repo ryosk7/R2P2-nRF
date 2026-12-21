@@ -74,6 +74,7 @@ endif
 
 SRC_FILES += \
 	$(SRC_DIR)/main.c \
+	$(SRC_DIR)/board.c \
 	$(SRC_DIR)/hal.c \
 	$(SRC_DIR)/picoruby_platform_stubs.c \
 	$(SRC_DIR)/picoruby_runtime.c \
