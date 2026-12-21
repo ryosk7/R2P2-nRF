@@ -18,10 +18,21 @@ REVISION  := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 # picking the wrong one has no way back without the recovery image.
 NRF52_VARIANT := $(if $(filter 1,$(NRF52_THREAD)),-thread)
 
-PROJECT_NAME := R2P2-nRF52-$(VM)-$(BOARD)$(NRF52_VARIANT)-$(VERSION)-$(BUILDDATE)-$(REVISION)
+# Where the console goes. usb (the default) is the product: USB CDC ACM
+# plus the MSC disk. uart puts the console on UARTE0 and leaves the USB
+# stack out, for running the firmware in Renode, whose nRF52840 model has
+# no usable USBD -- see tests/renode/. Part of the path and the name, as
+# with the variant above: the two images must not overwrite each other.
+CONSOLE ?= usb
+ifeq ($(filter usb uart,$(CONSOLE)),)
+$(error CONSOLE must be usb or uart, not '$(CONSOLE)')
+endif
+CONSOLE_VARIANT := $(if $(filter uart,$(CONSOLE)),-uart)
+
+PROJECT_NAME := R2P2-nRF52-$(VM)-$(BOARD)$(NRF52_VARIANT)$(CONSOLE_VARIANT)-$(VERSION)-$(BUILDDATE)-$(REVISION)
 
 ROOT := $(abspath .)
-BUILD_DIR := $(ROOT)/build/$(BOARD)$(NRF52_VARIANT)
+BUILD_DIR := $(ROOT)/build/$(BOARD)$(NRF52_VARIANT)$(CONSOLE_VARIANT)
 SRC_DIR := $(ROOT)/src
 INCLUDE_DIR := $(ROOT)/include
 BUILD_CONFIG_DIR := $(ROOT)/build_config
@@ -74,6 +85,7 @@ endif
 
 SRC_FILES += \
 	$(SRC_DIR)/main.c \
+	$(SRC_DIR)/board.c \
 	$(SRC_DIR)/hal.c \
 	$(SRC_DIR)/picoruby_platform_stubs.c \
 	$(SRC_DIR)/picoruby_runtime.c \
@@ -124,6 +136,19 @@ SRC_FILES += \
 	$(SDK_ROOT)/modules/nrfx/hal/nrf_nvmc.c \
 	$(SDK_ROOT)/modules/nrfx/mdk/system_nrf52840.c \
 	$(SDK_ROOT)/external/utf_converter/utf.c
+
+ifeq ($(CONSOLE),uart)
+# src/uart_console.c provides the r2p2_usb_* console API in place of the
+# USB stack, so everything that only USB uses goes.
+SRC_FILES := $(filter-out \
+	$(SRC_DIR)/serial_transport.c \
+	$(SRC_DIR)/usb_%.c \
+	%/app_usbd.c %/app_usbd_core.c %/app_usbd_serial_num.c \
+	%/app_usbd_string_desc.c %/app_usbd_cdc_acm.c %/app_usbd_msc.c \
+	%/nrfx_usbd.c %/utf.c, \
+	$(SRC_FILES)) \
+	$(SRC_DIR)/uart_console.c
+endif
 
 INC_DIRS := $(PICORUBY_NRF52_PORT_INCS)
 

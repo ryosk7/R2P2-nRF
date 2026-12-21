@@ -41,6 +41,35 @@ You can also verify the USB MSC volume:
 $ ls /Volumes/"R2P2 NRF52"
 ```
 
+### Run in Renode
+
+The firmware can also run in [Renode](https://renode.io)'s nRF52840.
+Renode has no usable model of the USB device controller, so build with the
+console on UARTE1 instead of USB CDC (the MSC disk is left out as well):
+
+```sh
+$ make build CONSOLE=uart
+```
+
+The image goes to `build/ssci_isp1807_dev_board-uart/`. On a board, the
+console is on P0.06 (TX) and P0.08 (RX) at 115200 baud; override the pins
+with `R2P2_UART_CONSOLE_TX_PIN` and `R2P2_UART_CONSOLE_RX_PIN`.
+
+To try it by hand with Renode 1.17.1:
+
+```sh
+$ renode -e '$elf=@build/ssci_isp1807_dev_board-uart/<name>.out; include @tests/renode/r2p2.resc; showAnalyzer sysbus.uart1; start'
+```
+
+`tests/renode/r2p2.robot` boots the image and checks the shell and irb.
+CI runs it on every push and pull request (`.github/workflows/renode.yml`).
+To run it locally:
+
+```sh
+$ pip install --require-hashes -r tests/renode/requirements.txt
+$ renode-test tests/renode/r2p2.robot --variable ELF:$PWD/build/ssci_isp1807_dev_board-uart/<name>.out
+```
+
 ## Supported Environment
 
 - **Build OS**: macOS

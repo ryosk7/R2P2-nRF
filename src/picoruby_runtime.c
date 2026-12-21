@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include "app_timer.h"
+#include "board.h"
 #include "hal.h"
 #include "machine.h"
 #include "mrubyc.h"
@@ -23,8 +24,6 @@ volatile int sigint_status = MACHINE_SIG_NONE;
 static void runtime_debug(const char *text) {
   r2p2_usb_write(R2P2_USB_CHANNEL_CONSOLE, (const uint8_t *)text, strlen(text));
 }
-
-void r2p2_reset_to_bootloader(void);
 
 /*
  * Machine.reset_to_bootloader
