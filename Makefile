@@ -19,7 +19,7 @@ REVISION  := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 NRF52_VARIANT := $(if $(filter 1,$(NRF52_THREAD)),-thread)
 
 # Where the console goes. usb (the default) is the product: USB CDC ACM
-# plus the MSC disk. uart puts the console on UARTE0 and leaves the USB
+# plus the MSC disk. uart puts the console on UARTE1 and leaves the USB
 # stack out, for running the firmware in Renode, whose nRF52840 model has
 # no usable USBD -- see tests/renode/. Part of the path and the name, as
 # with the variant above: the two images must not overwrite each other.
@@ -213,6 +213,10 @@ CPPFLAGS += \
 	-DR2P2_USB_HID=$(R2P2_USB_HID) \
 	-DR2P2_USB_MIDI=$(R2P2_USB_MIDI)
 CPPFLAGS += $(PICORUBY_NRF52_CPPFLAGS)
+ifeq ($(CONSOLE),uart)
+# src/uart_console.c owns UARTE1, so picoruby-uart leaves NRF52_UART1 out.
+CPPFLAGS += -DPICORB_UART_NRF52_NO_UARTE1
+endif
 CPPFLAGS += \
 	-DPICORB_VM_MRUBYC \
 	-DNRF52840_XXAA \
