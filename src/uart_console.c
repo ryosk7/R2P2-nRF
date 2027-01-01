@@ -6,11 +6,10 @@
  * no usable USBD: tests/renode/ drives the shell and irb through it. It
  * also works on a board with a serial adapter on the pins below.
  *
- * UARTE1, not UARTE0: picoruby-uart serves both units and defines both
- * interrupt handlers, so the console polls instead of taking an
- * interrupt, and takes the second unit so that a Ruby program -- or a
- * test of picoruby-uart -- still has NRF52_UART0. Opening NRF52_UART1
- * from Ruby takes the console away.
+ * UARTE1, not UARTE0, so that a Ruby program -- or a test of
+ * picoruby-uart -- still has NRF52_UART0. The Makefile defines
+ * PICORB_UART_NRF52_NO_UARTE1 for this build, so picoruby-uart leaves
+ * NRF52_UART1 out and a script cannot open UARTE1 over the console.
  *
  * The data channel and the MSC disk do not exist in this build.
  */
