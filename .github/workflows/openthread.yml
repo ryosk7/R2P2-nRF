@@ -1,0 +1,60 @@
+name: OpenThread
+
+# Builds OpenThread's simulation platform at the ot-nrf528xx commit the
+# Makefile pins, and joins a simulated leader with the dataset that
+# picoruby-openthread's OpenThread.configure makes (tests/openthread/).
+# The simulated nodes talk over UDP on 127.0.0.1 only.
+#
+# Every download is pinned: actions by commit, OpenThread by the commit
+# in the Makefile. cmake and python3 come with the runner image.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openthread-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  join:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch OpenThread
+        run: |
+          ref=$(sed -n 's/^OPENTHREAD_REF *?= *//p' Makefile)
+          repo=$(sed -n 's/^OPENTHREAD_REPO *?= *//p' Makefile)
+          test -n "$ref" && test -n "$repo"
+          dir="$RUNNER_TEMP/ot-nrf528xx"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 "$repo" "$ref"
+          git -C "$dir" checkout -q FETCH_HEAD
+          test "$(git -C "$dir" rev-parse HEAD)" = "$ref"
+          git -C "$dir" submodule update -q --init --depth 1 openthread
+          git -C "$dir/openthread" submodule update -q --init --recursive --depth 1 third_party/mbedtls/repo
+          git -C "$dir" submodule status --recursive
+
+      - name: Build ot-cli-ftd for the simulation platform
+        run: |
+          cmake --version | head -1
+          cmake -S "$RUNNER_TEMP/ot-nrf528xx/openthread" -B "$RUNNER_TEMP/ot-sim" \
+            -DOT_PLATFORM=simulation -DOT_FTD=ON -DOT_MTD=OFF -DOT_RCP=OFF \
+            -DOT_APP_CLI=ON -DOT_APP_NCP=OFF -DOT_APP_RCP=OFF \
+            -DOT_COMPILE_WARNING_AS_ERROR=OFF
+          cmake --build "$RUNNER_TEMP/ot-sim" --target ot-cli-ftd -j"$(nproc)"
+
+      - name: Join with the PicoRuby dataset
+        run: |
+          mkdir -p "$RUNNER_TEMP/ot-work"
+          python3 -I tests/openthread/join.py \
+            "$RUNNER_TEMP/ot-sim/examples/apps/cli/ot-cli-ftd" "$RUNNER_TEMP/ot-work"
