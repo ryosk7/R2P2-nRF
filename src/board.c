@@ -5,6 +5,8 @@
 #include "nrf.h"
 #include "nrf_clock.h"
 #include "nrf_drv_clock.h"
+#include "nrf_wdt.h"
+#include "nrfx_clock.h"
 
 void r2p2_board_clock_init(void) {
   ret_code_t ret;
@@ -26,6 +28,14 @@ void r2p2_board_clock_init(void) {
   }
 
   nrf_drv_clock_lfclk_request(NULL);
+  /*
+   * A soft reset does not stop the WDT, and nrf_drv_clock_init then takes
+   * LFCLK as started and never triggers LFCLKSTART. The RTCs need that
+   * task even while the WDT keeps the RC oscillator on.
+   */
+  if (nrf_wdt_started()) {
+    nrfx_clock_lfclk_start();
+  }
   while (!nrf_drv_clock_lfclk_is_running()) {
   }
 
